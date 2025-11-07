@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Oẳn Tù Xì - Chơi ngay!</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071024 0%, #081827 100%);color:#e6f0ff}
+    .container{width:min(720px,96vw);padding:24px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:16px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    h1{margin:0 0 8px;font-size:22px}
+    p.lead{margin:0 0 18px;color:var(--muted)}
+    .top{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .controls{display:flex;gap:8px;align-items:center}
+    select,input[type=number]{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:8px;color:inherit}
+    button.primary{background:var(--accent);color:#04202b;border:0;padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer}
+    .board{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+    .card{background:var(--card);padding:14px;border-radius:12px}
+    .choices{display:flex;gap:10px;justify-content:center;margin-top:8px}
+    .choice{width:84px;height:84px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);cursor:pointer;user-select:none;border:2px solid transparent}
+    .choice:hover{transform:translateY(-4px)}
+    .emoji{font-size:34px}
+    .score{display:flex;gap:12px;justify-content:center;align-items:center;font-weight:700}
+    .result{margin-top:12px;text-align:center;font-size:18px;font-weight:700}
+    .small{font-size:13px;color:var(--muted)}
+    .footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 10px;border-radius:8px;color:inherit;cursor:pointer}
+    .highlight{color:var(--accent)}
+    @media (max-width:640px){.board{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top">
+      <div>
+        <h1>Oẳn Tù Xì</h1>
+        <p class="lead">Chơi với máy hoặc 2 người cùng 1 máy — nhất best-of để dừng trận.</p>
+      </div>
+      <div class="controls">
+        <label class="small">Chế độ
+          <select id="mode">
+            <option value="cpu">Chơi với Máy</option>
+            <option value="local">2 Người (cùng 1 máy)</option>
+          </select>
+        </label>
+        <label class="small">Best of
+          <input id="bestOf" type="number" min="1" max="21" value="3" style="width:60px" />
+        </label>
+        <button id="restart" class="primary">Bắt đầu</button>
+      </div>
+    </div>
+
+    <div class="board">
+      <div class="card">
+        <div style="text-align:center"><div class="small">Người chơi 1</div>
+          <div class="score" style="margin-top:10px"><div id="p1score">0</div><div class="small">—</div><div id="p2score">0</div></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;align-items:center;margin-top:12px">
+          <div class="choices" id="choices1">
+            <div class="choice" data-move="rock" title="Búa"><div class="emoji">✊</div></div>
+            <div class="choice" data-move="paper" title="Bao"><div class="emoji">✋</div></div>
+            <div class="choice" data-move="scissors" title="Kéo"><div class="emoji">✌️</div></div>
+          </div>
+          <div class="result" id="last1">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="text-align:center"><div class="small">Người chơi 2 / Máy</div>
+          <div style="display:flex;justify-content:center;gap:10px;margin-top:10px">
+            <div class="small">Ván: <span id="round">0</span>/<span id="totalRounds">3</span></div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;align-items:center;margin-top:12px">
+          <div class="choices" id="choices2">
+            <div class="choice" data-move="rock" title="Búa"><div class="emoji">✊</div></div>
+            <div class="choice" data-move="paper" title="Bao"><div class="emoji">✋</div></div>
+            <div class="choice" data-move="scissors" title="Kéo"><div class="emoji">✌️</div></div>
+          </div>
+          <div class="result" id="last2">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:14px;justify-content:center;align-items:center">
+      <button id="undo" class="btn-ghost">Hoàn tác ván</button>
+      <button id="showRules" class="btn-ghost">Luật</button>
+    </div>
+
+    <div class="footer">Mẹo: Chọn chế độ <span class="highlight">Chơi với Máy</span> nếu bạn muốn chơi nhanh. 2 người thì người thứ 2 bấm chọn khi tới lượt.</div>
+  </div>
+
+  <script>
+    // Trạng thái
+    const state = {mode:'cpu',bestOf:3,round:0,p1:0,p2:0,lastMoves:[],turn:1,totalRounds:3,history:[]};
+
+    const el = id=>document.getElementById(id);
+    const modeSelect = el('mode');
+    const bestOfInput = el('bestOf');
+    const restartBtn = el('restart');
+    const choices1 = document.querySelectorAll('#choices1 .choice');
+    const choices2 = document.querySelectorAll('#choices2 .choice');
+    const p1score = el('p1score');
+    const p2score = el('p2score');
+    const last1 = el('last1');
+    const last2 = el('last2');
+    const roundEl = el('round');
+    const totalRoundsEl = el('totalRounds');
+    const undo = el('undo');
+    const showRules = el('showRules');
+
+    function reset(){
+      state.mode = modeSelect.value;
+      state.bestOf = Math.max(1, Math.min(21, parseInt(bestOfInput.value)||3));
+      state.totalRounds = state.bestOf;
+      state.round = 0; state.p1=0; state.p2=0; state.lastMoves=[]; state.turn = 1; state.history=[];
+      updateUI();
+      if(state.mode==='cpu') {
+        // hide choices2? keep but still clickable disabled
+      }
+      flashMessage('Game mới sẵn sàng — Best of ' + state.bestOf);
+    }
+
+    function updateUI(){
+      p1score.textContent = state.p1;
+      p2score.textContent = state.p2;
+      roundEl.textContent = state.round;
+      totalRoundsEl.textContent = state.totalRounds;
+      last1.textContent = state.lastMoves.length? (state.lastMoves[state.lastMoves.length-1].p1 || '—') : '—';
+      last2.textContent = state.lastMoves.length? (state.lastMoves[state.lastMoves.length-1].p2 || '—') : '—';
+    }
+
+    function flashMessage(msg){
+      // tạm hiện message ở alert (giữ đơn giản)
+      console.log(msg);
+    }
+
+    function compMove(){
+      const arr=['rock','paper','scissors'];
+      return arr[Math.floor(Math.random()*3)];
+    }
+
+    function decide(p1,p2){
+      if(p1===p2) return 0; // hòa
+      if((p1==='rock'&&p2==='scissors')||(p1==='scissors'&&p2==='paper')||(p1==='paper'&&p2==='rock')) return 1;
+      return 2;
+    }
+
+    function playRound(p1move,p2move){
+      const res = decide(p1move,p2move);
+      state.history.push({p1:p1move,p2:p2move,result:res});
+      state.round++;
+      if(res===1){state.p1++; flashMessage('Người 1 thắng ván này');}
+      else if(res===2){state.p2++; flashMessage('Người 2 thắng ván này');}
+      else{flashMessage('Hòa!');}
+      state.lastMoves.push({p1:p1move,p2:p2move});
+      updateUI();
+      checkEnd();
+    }
+
+    function checkEnd(){
+      const need = Math.ceil(state.totalRounds/2);
+      if(state.p1>=need || state.p2>=need || state.round>=state.totalRounds){
+        const winner = state.p1>state.p2? 'Người 1' : state.p2>state.p1? 'Người 2 / Máy' : 'Hòa';
+        setTimeout(()=>alert('Kết thúc! ' + winner + ' thắng.\nKết quả: ' + state.p1 + ' - ' + state.p2),80);
+      }
+    }
+
+    // Xử lý chọn cho người 1
+    choices1.forEach(btn=>btn.addEventListener('click',()=>{
+      const move = btn.dataset.move;
+      if(state.mode==='local'){
+        if(state.turn!==1){flashMessage('Đợi đến lượt Người 1');return}
+        last1.textContent = emojiFor(move);
+        state.turn = 2; // chuyển lượt
+        flashMessage('Người 1 đã chọn: ' + move + '. Đợi Người 2.');
+      } else {
+        // chơi vs máy luôn
+        const cpu = compMove();
+        last1.textContent = emojiFor(move);
+        last2.textContent = emojiFor(cpu);
+        playRound(move,cpu);
+      }
+    }));
+
+    // Xử lý chọn cho người 2
+    choices2.forEach(btn=>btn.addEventListener('click',()=>{
+      const move = btn.dataset.move;
+      if(state.mode==='local'){
+        if(state.turn!==2){flashMessage('Chưa tới lượt Người 2');return}
+        last2.textContent = emojiFor(move);
+        // lấy lượt trước người1
+        const last = state.lastMoves.length? state.lastMoves[state.lastMoves.length-1] : null;
+        // better: temporarily store current p1 selection by reading last1 text or from temp
+        // For simplicity, we'll get last selected from UI text
+        const p1moveEmoji = last1.textContent;
+        const p1move = moveFromEmoji(p1moveEmoji) || 'rock';
+        playRound(p1move,move);
+        state.turn = 1;
+      } else {
+        flashMessage('Bạn đang ở chế độ chơi với máy — bấm vào Người 1 để chơi');
+      }
+    }));
+
+    function emojiFor(move){return move==='rock'? '✊': move==='paper'? '✋' : '✌️';}
+    function moveFromEmoji(e){ if(!e) return null; if(e.includes('✊')) return 'rock'; if(e.includes('✋')) return 'paper'; if(e.includes('✌')) return 'scissors'; return null; }
+
+    restartBtn.addEventListener('click',()=>reset());
+    modeSelect.addEventListener('change',()=>{state.mode = modeSelect.value; reset();});
+    bestOfInput.addEventListener('change',()=>{state.bestOf = parseInt(bestOfInput.value)||3; reset();});
+
+    undo.addEventListener('click',()=>{
+      if(state.history.length===0) return flashMessage('Chưa có ván để hoàn tác');
+      const last = state.history.pop();
+      state.round = Math.max(0,state.round-1);
+      if(last.result===1) state.p1 = Math.max(0,state.p1-1);
+      else if(last.result===2) state.p2 = Math.max(0,state.p2-1);
+      state.lastMoves.pop();
+      updateUI();
+    });
+
+    showRules.addEventListener('click',()=>{
+      alert('Luật: Búa (✊) thắng Kéo (✌️). Kéo thắng Bao (✋). Bao thắng Búa. Best of N: người thắng \u0111ạt nhiều hơn N/2 ván sẽ thắng trận.');
+    });
+
+    // Khởi tạo lần đầu
+    reset();
+  </script>
+</body>
+</html>
